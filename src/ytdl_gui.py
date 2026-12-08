@@ -164,8 +164,8 @@ APP_ICON_PNG = app_icon_png_path()
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 # Local app version. Bump this when you publish a matching GitHub Release tag
-# (tag "v1.0.2" or "1.0.2" both compare as 1.0.2).
-APP_VERSION = "1.0.2"
+# (tag "v1.0.3" or "1.0.3" both compare as 1.0.3).
+APP_VERSION = "1.0.3"
 # GitHub "owner/repo" used for Releases update check.
 # Leave empty to disable. Example: "yourname/YTDL"
 # Override at runtime with env var YTDL_GITHUB_REPO if needed.
@@ -210,8 +210,9 @@ EN_TEXT = {
     "4K H.264：先下載 4K 原始串流，再轉碼成 4K H.264 MP4。": "4K H.264: Downloading the original 4K stream, then converting to H.264 MP4.",
     "下載完成，但找不到要轉碼的原始檔。": "Download finished, but the source file for transcoding was not found.",
     "原始暫存檔無法刪除，可手動移除：{path}": "The temporary source could not be deleted; remove it manually: {path}",
-    "偵測到 NVIDIA 顯示卡，使用 NVENC 轉碼。": "NVIDIA GPU detected. Transcoding with NVENC.",
-    "NVENC 轉碼失敗，改用 CPU：{message}": "NVENC failed. Switching to CPU: {message}",
+    "偵測到 {label} 硬體加速，使用 {encoder} 轉碼。": "{label} hardware acceleration detected. Transcoding with {encoder}.",
+    "硬體加速轉碼失敗（{encoder}），改試備援方案：{message}": "Hardware transcoding failed ({encoder}), trying fallback: {message}",
+    "硬體加速測試未通過，改用 CPU libx264 轉碼：{detail}": "GPU encoder test failed; using CPU (libx264): {detail}",
     "使用 CPU libx264 轉碼。": "Transcoding with CPU (libx264).",
     "找不到 FFmpeg。": "FFmpeg not found.",
     "正在轉碼成 4K H.264 MP4...": "Transcoding to 4K H.264 MP4...",
@@ -297,7 +298,7 @@ EN_TEXT = {
     "改回下載資料夾": "Reset to Downloads",
     "完成後自動開啟資料夾": "Open folder when finished",
     "4K H.264 完成後刪除原始暫存檔": "Delete temporary source after 4K H.264 conversion",
-    "偵測到 NVIDIA 時優先使用 NVENC": "Use NVENC with NVIDIA GPUs",
+    "偵測到支援的 GPU 時優先使用硬體加速": "Use GPU hardware acceleration when available",
     "語言": "Language",
     "自動（依系統）": "Auto (system)",
     "中文": "Chinese",
@@ -1173,6 +1174,118 @@ def command_output(command: list[str], timeout: int = 10) -> str:
         return ""
 
 
+HARDWARE_ENCODER_SPECS: dict[str, tuple[str, list[str]]] = {
+    "h264_nvenc": (
+        "NVIDIA NVENC",
+        [
+            "-c:v",
+            "h264_nvenc",
+            "-preset",
+            "p5",
+            "-tune",
+            "hq",
+            "-rc",
+            "vbr",
+            "-cq",
+            "18",
+            "-b:v",
+            "0",
+            "-pix_fmt",
+            "yuv420p",
+            "-profile:v",
+            "high",
+        ],
+    ),
+    "h264_qsv": (
+        "Intel Quick Sync",
+        [
+            "-c:v",
+            "h264_qsv",
+            "-preset",
+            "medium",
+            "-global_quality",
+            "20",
+            "-pix_fmt",
+            "nv12",
+            "-profile:v",
+            "high",
+        ],
+    ),
+    "h264_amf": (
+        "AMD AMF",
+        [
+            "-c:v",
+            "h264_amf",
+            "-quality",
+            "quality",
+            "-rc",
+            "cqp",
+            "-qp_i",
+            "18",
+            "-qp_p",
+            "18",
+            "-pix_fmt",
+            "yuv420p",
+            "-profile:v",
+            "high",
+        ],
+    ),
+    "h264_videotoolbox": (
+        "Apple VideoToolbox",
+        [
+            "-c:v",
+            "h264_videotoolbox",
+            "-q:v",
+            "65",
+            "-pix_fmt",
+            "yuv420p",
+            "-profile:v",
+            "high",
+        ],
+    ),
+}
+
+
+def hardware_encoder_order() -> list[str]:
+    if sys.platform == "darwin":
+        return ["h264_videotoolbox"]
+    if os.name == "nt":
+        return ["h264_nvenc", "h264_qsv", "h264_amf"]
+    return ["h264_nvenc", "h264_qsv"]
+
+
+def discover_ffmpeg_candidates(primary_ffmpeg: str | None = None) -> list[str]:
+    raw_candidates: list[str | Path | None] = [
+        APP_ROOT / "bin" / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg"),
+        primary_ffmpeg,
+    ]
+    try:
+        imageio_ffmpeg = importlib.import_module("imageio_ffmpeg")
+        raw_candidates.append(imageio_ffmpeg.get_ffmpeg_exe())
+    except Exception:
+        pass
+    raw_candidates.append(shutil.which("ffmpeg"))
+
+    candidates: list[str] = []
+    seen: set[str] = set()
+    for item in raw_candidates:
+        if not item:
+            continue
+        path = Path(item)
+        if not path.is_file():
+            continue
+        try:
+            resolved = str(path.resolve())
+        except Exception:
+            resolved = str(path)
+        key = os.path.normcase(resolved)
+        if key in seen:
+            continue
+        seen.add(key)
+        candidates.append(resolved)
+    return candidates
+
+
 def ffmpeg_has_encoder(ffmpeg_path: str, encoder: str) -> bool:
     return encoder in command_output([ffmpeg_path, "-hide_banner", "-encoders"], timeout=15)
 
@@ -1183,6 +1296,74 @@ def has_nvidia_gpu() -> bool:
         return False
     output = command_output([nvidia_smi, "-L"], timeout=8)
     return "GPU" in output or "NVIDIA" in output.upper()
+
+
+def _summarize_ffmpeg_probe_error(raw: str) -> str:
+    for line in raw.splitlines():
+        cleaned = re.sub(r"\[[^\]]+@\s*[0-9a-fA-Fx]+\]\s*", "", line).strip()
+        if cleaned and not cleaned.startswith("Conversion failed"):
+            return cleaned[:160]
+    return ""
+
+
+def probe_hardware_encoder(ffmpeg_path: str, encoder: str, video_args: list[str]) -> tuple[bool, str]:
+    """Run a 1-frame null encode to verify both encoder support and driver compatibility."""
+    if not ffmpeg_has_encoder(ffmpeg_path, encoder):
+        return False, ""
+    command = [
+        ffmpeg_path,
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=black:s=320x240:r=30",
+        "-frames:v",
+        "1",
+        *video_args,
+        "-f",
+        "null",
+        "-",
+    ]
+    try:
+        result = subprocess.run(
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=10,
+            creationflags=CREATE_NO_WINDOW,
+        )
+    except Exception as exc:
+        return False, str(exc)
+    if result.returncode == 0:
+        return True, ""
+    return False, _summarize_ffmpeg_probe_error(result.stdout or "")
+
+
+def select_hardware_plans(
+    ffmpeg_candidates: list[str],
+) -> tuple[list[tuple[str, str, str, list[str]]], str | None]:
+    """Return usable (ffmpeg_path, encoder, label, args) plans in platform priority order."""
+    plans: list[tuple[str, str, str, list[str]]] = []
+    first_failure: str | None = None
+    for encoder in hardware_encoder_order():
+        spec = HARDWARE_ENCODER_SPECS.get(encoder)
+        if not spec:
+            continue
+        label, video_args = spec
+        for ffmpeg_path in ffmpeg_candidates:
+            ok, detail = probe_hardware_encoder(ffmpeg_path, encoder, video_args)
+            if ok:
+                plans.append((ffmpeg_path, encoder, label, video_args))
+                break
+            if detail and first_failure is None:
+                first_failure = f"{encoder}: {detail}"
+    return plans, first_failure
 
 
 def ffmpeg_progress_percent(line: str, duration: float | None) -> float | None:
@@ -1604,7 +1785,7 @@ class DownloadJob:
         self.output_dir = output_dir
         self.callbacks = callbacks
         self.cancel_event = threading.Event()
-        self.nvenc_available_cache: bool | None = None
+        self.hw_plans_cache: tuple[list[tuple[str, str, str, list[str]]], str | None] | None = None
         self.last_file: Path | None = None
         # Shared progress tracker used by build_download_options so the bar can
         # report honest, monotonically increasing progress across streams and
@@ -1748,49 +1929,48 @@ class DownloadJob:
             except OSError:
                 self.emit("log", tr("原始暫存檔無法刪除，可手動移除：{path}", path=source_path))
 
-    def nvenc_available(self) -> bool:
-        if self.nvenc_available_cache is not None:
-            return self.nvenc_available_cache
-        if not self.ffmpeg_path or not self.settings.prefer_nvenc:
-            self.nvenc_available_cache = False
-            return False
-        self.nvenc_available_cache = has_nvidia_gpu() and ffmpeg_has_encoder(
-            self.ffmpeg_path, "h264_nvenc"
-        )
-        return self.nvenc_available_cache
+    def resolve_hardware_plans(self) -> tuple[list[tuple[str, str, str, list[str]]], str | None]:
+        if self.hw_plans_cache is not None:
+            return self.hw_plans_cache
+        if not self.settings.prefer_nvenc:
+            self.hw_plans_cache = ([], None)
+            return self.hw_plans_cache
+        candidates = discover_ffmpeg_candidates(self.ffmpeg_path)
+        if not candidates:
+            self.hw_plans_cache = ([], None)
+            return self.hw_plans_cache
+        self.hw_plans_cache = select_hardware_plans(candidates)
+        return self.hw_plans_cache
 
     def transcode_to_h264(self, source_path: Path, output_path: Path, duration: float | None) -> None:
-        if self.nvenc_available():
-            self.emit("log", tr("偵測到 NVIDIA 顯示卡，使用 NVENC 轉碼。"))
-            nvenc_args = [
-                "-c:v",
-                "h264_nvenc",
-                "-preset",
-                "p5",
-                "-tune",
-                "hq",
-                "-rc",
-                "vbr",
-                "-cq",
-                "18",
-                "-b:v",
-                "0",
-                "-pix_fmt",
-                "yuv420p",
-                "-profile:v",
-                "high",
-            ]
+        plans, failure_detail = self.resolve_hardware_plans()
+        for hw_ffmpeg, encoder, label, video_args in plans:
+            self.emit("log", tr("偵測到 {label} 硬體加速，使用 {encoder} 轉碼。", label=label, encoder=encoder))
             try:
-                self.run_ffmpeg_transcode(source_path, output_path, nvenc_args, duration)
+                self.run_ffmpeg_transcode(
+                    source_path,
+                    output_path,
+                    video_args,
+                    duration,
+                    ffmpeg_path=hw_ffmpeg,
+                )
                 return
+            except DownloadCancelled:
+                raise
             except Exception as exc:
-                self.emit("log", tr("NVENC 轉碼失敗，改用 CPU：{message}", message=exc))
+                self.emit(
+                    "log",
+                    tr("硬體加速轉碼失敗（{encoder}），改試備援方案：{message}", encoder=encoder, message=exc),
+                )
                 try:
                     output_path.unlink(missing_ok=True)
                 except OSError:
                     pass
 
-        self.emit("log", tr("使用 CPU libx264 轉碼。"))
+        if self.settings.prefer_nvenc and not plans and failure_detail:
+            self.emit("log", tr("硬體加速測試未通過，改用 CPU libx264 轉碼：{detail}", detail=failure_detail))
+        else:
+            self.emit("log", tr("使用 CPU libx264 轉碼。"))
         cpu_args = [
             "-c:v",
             "libx264",
@@ -1811,12 +1991,14 @@ class DownloadJob:
         output_path: Path,
         video_args: list[str],
         duration: float | None,
+        ffmpeg_path: str | None = None,
     ) -> None:
-        if not self.ffmpeg_path:
+        active_ffmpeg = ffmpeg_path or self.ffmpeg_path
+        if not active_ffmpeg:
             raise RuntimeError(tr("找不到 FFmpeg。"))
 
         command = [
-            self.ffmpeg_path,
+            active_ffmpeg,
             "-y",
             "-hide_banner",
             "-loglevel",
@@ -2278,8 +2460,10 @@ class YtdlFletApp:
     def load_core(self) -> bool:
         try:
             self.state.yt_dlp = importlib.import_module("yt_dlp")
-            imageio_ffmpeg = importlib.import_module("imageio_ffmpeg")
-            self.state.ffmpeg_path = imageio_ffmpeg.get_ffmpeg_exe()
+            candidates = discover_ffmpeg_candidates()
+            if not candidates:
+                raise RuntimeError("No usable FFmpeg binary found.")
+            self.state.ffmpeg_path = candidates[0]
             self.state.ready = True
             return True
         except Exception as exc:
@@ -2349,7 +2533,6 @@ class YtdlFletApp:
             "--upgrade-strategy",
             "only-if-needed",
             "yt-dlp",
-            "imageio-ffmpeg",
         ]
         try:
             result = subprocess.run(
@@ -3475,7 +3658,7 @@ class YtdlFletApp:
                 self.setting_row(tr("語言"), language_dropdown, scale=scale),
                 self.setting_switch(tr("完成後自動開啟資料夾"), open_done, scale=scale),
                 self.setting_switch(tr("4K H.264 完成後刪除原始暫存檔"), delete_temp, scale=scale),
-                self.setting_switch(tr("偵測到 NVIDIA 時優先使用 NVENC"), prefer_nvenc, scale=scale),
+                self.setting_switch(tr("偵測到支援的 GPU 時優先使用硬體加速"), prefer_nvenc, scale=scale),
             ],
             width=page_width,
             spacing=max(7, int(12 * scale)),
