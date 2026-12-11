@@ -1,5 +1,4 @@
 @echo off
-chcp 65001 >nul
 setlocal
 
 set "APP_DIR=%~dp0"
@@ -23,7 +22,7 @@ if not exist "%APP_DIR%python\pythonw.exe" (
     pause
     exit /b 1
 )
-if not exist "%APP_DIR%src\ytdl_gui.py" (
+if not exist "%APP_DIR%main.py" (
     echo Missing app source files.
     echo Please unzip the full ZIP package again before installing.
     pause
