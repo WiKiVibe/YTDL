@@ -55,8 +55,15 @@ Advanced source-build and troubleshooting instructions are available in [`README
   音訊下載：WAV／MP3／AAC。
 - Optional uploader/official CC subtitles in SRT format, without YouTube auto-captions.<br>
   可選擇下載上傳者／官方提供的 SRT CC 字幕，不含 YouTube 自動字幕。
-- Optional update checks through GitHub Releases.<br>
-  可選擇透過 GitHub Releases 檢查新版程式。
+- In-app updates: when a new version is released, YTDL asks whether to update. On Windows it downloads, verifies and installs the update for you; settings are kept.<br>
+  程式內更新：有新版本時會詢問是否更新。Windows 版會自動下載、驗證並安裝，設定會保留。
+- yt-dlp keeps itself up to date from its official GitHub release (SHA-256 verified).<br>
+  下載核心 yt-dlp 會自動從官方 GitHub Release 更新（SHA-256 驗證）。
+- Settings and logs live in `%LOCALAPPDATA%\YTDL` (macOS: `~/Library/Application Support/YTDL`). Use **複製記錄** after a failed download to report problems.<br>
+  設定與記錄檔存放在 `%LOCALAPPDATA%\YTDL`（macOS：`~/Library/Application Support/YTDL`）。下載失敗時可按「複製記錄」回報問題。
+
+> Users of v1.0.3 or older need to download the ZIP manually once; in-app updates work from v1.0.4 on.<br>
+> v1.0.3 以前的版本需要手動下載一次新版 ZIP；v1.0.4 起即可在程式內直接更新。
 
 ---
 
@@ -76,14 +83,17 @@ You can also scan the QR code or open the [WiKiVibe support page](https://portal
 ## Run from source
 ## 從原始碼執行
 
-Install Python 3.10 to 3.13, clone this repository, and run the installer for your operating system.
-安裝 Python 3.10 至 3.13，複製本儲存庫後，執行對應作業系統的安裝程式。
+Windows: install Python 3.10 or newer (the release ZIP ships 3.14), clone this repository, then:
+Windows：安裝 Python 3.10 以上（Release ZIP 內建 3.14），複製本儲存庫後執行：
 
 ```powershell
-# Windows
-.\install.bat
-.\run.bat
+py -m pip install -r requirements.txt
+.\tools\install_deno.ps1
+py main.py
 ```
+
+macOS: see [`README-macOS.md`](README-macOS.md) for the supported Python versions.
+macOS：支援的 Python 版本請參閱 [`README-macOS.md`](README-macOS.md)。
 
 ```sh
 # macOS

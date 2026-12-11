@@ -1,105 +1,55 @@
+"""YTDL entry point for every platform (run.vbs, run.command and the macOS app)."""
+
 from __future__ import annotations
 
-import os
 import sys
-import time
-import traceback
 from pathlib import Path
 
-import flet as ft
-
-
+# Embedded Windows Python does not add the script folder to sys.path.
 APP_DIR = Path(__file__).resolve().parent
 if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
 
+from src.paths import LOG_PATH, log, migrate_legacy_data, setup_logging  # noqa: E402  (stdlib only)
 
-def _startup_log(message: str) -> None:
-    """Log failures that otherwise appear as an empty packaged window."""
-    try:
-        log_dir = Path.home() / "Library" / "Application Support" / "YTDL"
-        log_dir.mkdir(parents=True, exist_ok=True)
-        with (log_dir / "startup.log").open("a", encoding="utf-8") as stream:
-            stream.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {message}\n")
-    except Exception:
-        pass
+setup_logging()
+migrate_legacy_data()
+log.info("YTDL starting: python=%s frozen=%s", sys.version.split()[0], getattr(sys, "frozen", False))
+
+
+def _fatal(error: BaseException) -> None:
+    """Startup failed before any window exists: log it and tell the user."""
+    log.critical("startup failed", exc_info=error)
+    message = f"YTDL could not start:\n\n{error}\n\nLog: {LOG_PATH}"
+    if sys.platform == "win32":
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(None, message, "YTDL", 0x10)
+    else:
+        print(message, file=sys.stderr)
+    sys.exit(1)
 
 
 def _use_private_macos_flet_cache() -> None:
-    """Keep the packaged YTDL desktop client separate from Flet's shared cache."""
+    """Keep the packaged macOS client separate from Flet's shared cache."""
     if sys.platform != "darwin" or not getattr(sys, "frozen", False):
         return
-
     try:
         import flet_desktop
         import flet_desktop.version
 
-        cache_dir = (
-            Path.home()
-            / ".flet"
-            / "client"
-            / f"ytdl-desktop-1.0.1-flet-{flet_desktop.version.version}"
-        )
-
-        def ytdl_client_storage_dir() -> Path:
-            return cache_dir
-
-        setattr(flet_desktop, "__get_client_storage_dir", ytdl_client_storage_dir)
-        _startup_log(f"using private Flet client cache: {cache_dir}")
-    except Exception as exc:
-        _startup_log(f"private Flet client cache setup FAILED: {exc!r}")
-
-
-_use_private_macos_flet_cache()
-
-
-_startup_log(
-    f"entrypoint loaded name={__name__} exe={sys.executable} file={__file__} "
-    f"frozen={getattr(sys, 'frozen', False)} "
-    f"FLET_APP_CONSOLE={os.environ.get('FLET_APP_CONSOLE', '')}"
-)
-
-try:
-    from src.ytdl_gui import main as app_main
-except Exception as exc:
-    _startup_log(f"entrypoint import FAILED: {exc!r}\n{traceback.format_exc()}")
-    raise
-
-
-def main(page: ft.Page) -> None:
-    _startup_log("Flet page connected")
-    try:
-        app_main(page)
-    except Exception as exc:
-        _startup_log(f"app main FAILED: {exc!r}\n{traceback.format_exc()}")
-        page.controls.clear()
-        page.bgcolor = "#1E1E1E"
-        page.padding = 24
-        page.add(
-            ft.Column(
-                controls=[
-                    ft.Text(
-                        "YTDL failed to start",
-                        size=22,
-                        weight=ft.FontWeight.BOLD,
-                        color="#FFFFFF",
-                    ),
-                    ft.Text(str(exc), color="#FFB4B4", selectable=True),
-                    ft.Text(
-                        "Log: ~/Library/Application Support/YTDL/startup.log",
-                        size=12,
-                        color="#CCCCCC",
-                        selectable=True,
-                    ),
-                ],
-                spacing=12,
-                expand=True,
-                scroll=ft.ScrollMode.AUTO,
-            )
-        )
-        page.update()
+        cache_dir = Path.home() / ".flet" / "client" / f"ytdl-desktop-1.0.1-flet-{flet_desktop.version.version}"
+        setattr(flet_desktop, "__get_client_storage_dir", lambda: cache_dir)
+    except Exception:
+        log.exception("private Flet client cache setup failed")
 
 
 if __name__ == "__main__":
-    _startup_log("starting ft.run(main)")
+    _use_private_macos_flet_cache()
+    try:
+        import flet as ft
+
+        from src.app import main
+    except Exception as exc:
+        _fatal(exc)
     ft.run(main, name="YTDL")

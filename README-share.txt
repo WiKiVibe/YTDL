@@ -27,5 +27,12 @@ Notes
 Updates
 更新
 
-Download the latest ZIP from GitHub Releases.
-請至 GitHub Releases 下載最新版本的 ZIP。
+YTDL checks for a new version at startup and asks before updating.
+Choose "Update now" to download and install it automatically; settings are kept.
+You can also check manually in Settings > About.
+YTDL 啟動時會檢查新版本並詢問是否更新。
+選「立即更新」會自動下載並安裝，設定會保留。
+也可以到「設定 > 關於」手動檢查更新。
+
+Settings and logs: %LOCALAPPDATA%\YTDL
+設定與記錄檔位置：%LOCALAPPDATA%\YTDL

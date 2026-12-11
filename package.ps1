@@ -1,237 +1,126 @@
+#Requires -Version 5.1
+# Builds dist\YTDL-WIN.zip: embedded Python + a clean install of requirements.txt + the app.
+# Needs python\python.exe (same minor version as the embed), bin\deno.exe and runtime\flet.
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
-
-try {
-    [Net.ServicePointManager]::SecurityProtocol =
-        [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
-} catch {
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-}
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$dist = Join-Path $root "dist"
-$zip = Join-Path $dist "YTDL-WIN.zip"
-$staging = Join-Path $dist "YTDL"
-$appStaging = Join-Path $staging "app"
-$cacheDir = Join-Path $root "cache"
 $pythonVersion = "3.14.6"
-$pythonEmbedName = "python-$pythonVersion-embed-amd64.zip"
-$pythonEmbedUrl = "https://www.python.org/ftp/python/$pythonVersion/$pythonEmbedName"
-$pythonEmbedCache = Join-Path $cacheDir $pythonEmbedName
-$venvSitePackages = Join-Path $root ".venv\Lib\site-packages"
-$portableSitePackages = Join-Path $root "python\Lib\site-packages"
-$venvPython = Join-Path $root ".venv\Scripts\python.exe"
-$sourceSitePackages = $null
-# Prefer a working portable tree, then a working venv.
-if (Test-Path $portableSitePackages) {
-    $sourceSitePackages = $portableSitePackages
-    Write-Host "Using portable python site-packages: $sourceSitePackages"
-} elseif ((Test-Path $venvSitePackages) -and (Test-Path $venvPython)) {
-    $sourceSitePackages = $venvSitePackages
-    Write-Host "Using venv site-packages: $sourceSitePackages"
-} elseif (Test-Path $venvSitePackages) {
-    $sourceSitePackages = $venvSitePackages
-    Write-Host "Using venv site-packages (python may be broken): $sourceSitePackages"
-}
+$embedName = "python-$pythonVersion-embed-amd64.zip"
+$embedCache = Join-Path $root "cache\$embedName"
+$buildPython = Join-Path $root "python\python.exe"
+$requirements = Join-Path $root "requirements.txt"
+$dist = Join-Path $root "dist"
+$staging = Join-Path $dist "YTDL"
+$app = Join-Path $staging "app"
+$zip = Join-Path $dist "YTDL-WIN.zip"
 
-New-Item -ItemType Directory -Force -Path $dist | Out-Null
-$distPath = (Resolve-Path $dist).Path
-$stagingPath = [IO.Path]::GetFullPath($staging)
-$expectedPrefix = $distPath.TrimEnd("\") + "\"
-if (-not $stagingPath.StartsWith($expectedPrefix, [StringComparison]::OrdinalIgnoreCase)) {
-    throw "Refusing to use staging path outside dist: $stagingPath"
-}
+function Fail($message) { throw "package.ps1: $message" }
 
-function Remove-DistChild($name) {
-    $target = Join-Path $dist $name
-    if (-not (Test-Path $target)) {
-        return
-    }
-    $targetPath = [IO.Path]::GetFullPath($target)
-    if (-not $targetPath.StartsWith($expectedPrefix, [StringComparison]::OrdinalIgnoreCase)) {
-        throw "Refusing to remove path outside dist: $targetPath"
-    }
-    Remove-Item -LiteralPath $targetPath -Recurse -Force
-}
-
-function Write-TextFile($path, $content) {
-    $parent = Split-Path -Parent $path
-    New-Item -ItemType Directory -Force -Path $parent | Out-Null
-    Set-Content -LiteralPath $path -Value $content -Encoding UTF8
-}
-
-function Save-Download($url, $path) {
-    if (Test-Path $path) {
-        if ((Get-Item -LiteralPath $path).Length -gt 0) {
-            return
-        }
-        Remove-Item -LiteralPath $path -Force
-    }
-
-    $parent = Split-Path -Parent $path
-    New-Item -ItemType Directory -Force -Path $parent | Out-Null
-    Write-Host "Downloading $url"
-
-    try {
-        Invoke-WebRequest -Uri $url -OutFile $path
-        if ((Get-Item -LiteralPath $path).Length -gt 0) {
-            return
-        }
-    } catch {
-        if (Test-Path $path) {
-            Remove-Item -LiteralPath $path -Force
-        }
-        Write-Host "PowerShell download failed; trying Python downloader..."
-    }
-
-    $localPython = Join-Path $root ".venv\Scripts\python.exe"
-    if (-not (Test-Path $localPython)) {
-        throw "Local .venv Python was not found. Run install.bat on this build machine first."
-    }
-
-    $downloadCode = "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])"
-    & $localPython -c $downloadCode $url $path
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $path) -or (Get-Item -LiteralPath $path).Length -eq 0) {
-        throw "Could not download $url. You can download it manually to $path, then run package.ps1 again."
-    }
-}
-
-function Enable-EmbeddedPythonSitePackages($pythonDir) {
-    $pth = Get-ChildItem -LiteralPath $pythonDir -Filter "python*._pth" -File | Select-Object -First 1
-    if (-not $pth) {
-        $zip = Get-ChildItem -LiteralPath $pythonDir -Filter "python*.zip" -File | Select-Object -First 1
-        if (-not $zip) {
-            throw "Embedded Python path file and python zip were not found in $pythonDir"
-        }
-        $pthPath = Join-Path $pythonDir ([IO.Path]::GetFileNameWithoutExtension($zip.Name) + "._pth")
-        Write-TextFile $pthPath (($zip.Name, ".", "Lib\site-packages", "import site") -join [Environment]::NewLine)
-        $pth = Get-Item -LiteralPath $pthPath
-    }
-
-    $lines = @(Get-Content -LiteralPath $pth.FullName)
-    $out = @()
-    $hasSitePackages = $false
-    $hasImportSite = $false
-    foreach ($line in $lines) {
-        if ($line -eq "Lib\site-packages") {
-            $hasSitePackages = $true
-        }
-        if ($line -eq "#import site" -or $line -eq "import site") {
-            if (-not $hasImportSite) {
-                $out += "import site"
-            }
-            $hasImportSite = $true
-        } else {
-            $out += $line
-        }
-    }
-    if (-not $hasSitePackages) {
-        $out += "Lib\site-packages"
-    }
-    if (-not $hasImportSite) {
-        $out += "import site"
-    }
-    Set-Content -LiteralPath $pth.FullName -Value $out -Encoding ASCII
+function Write-Ascii($path, [string[]]$lines) {
+    [IO.File]::WriteAllText($path, ($lines -join "`r`n") + "`r`n", [Text.Encoding]::ASCII)
 }
 
 function New-Zip($sourceDir, $zipPath) {
-    Add-Type -AssemblyName System.IO.Compression
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-
-    if (Test-Path $zipPath) {
-        Remove-Item -LiteralPath $zipPath -Force
-    }
-
-    $sourceFull = [IO.Path]::GetFullPath($sourceDir).TrimEnd("\")
-    $baseFull = [IO.Path]::GetFullPath((Split-Path -Parent $sourceFull)).TrimEnd("\")
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    if (Test-Path $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
+    $base = (Split-Path -Parent $sourceDir).TrimEnd("\").Length + 1
     $archive = [IO.Compression.ZipFile]::Open($zipPath, [IO.Compression.ZipArchiveMode]::Create)
     try {
-        $files = Get-ChildItem -LiteralPath $sourceFull -Recurse -File -Force
-        foreach ($file in $files) {
-            $rel = $file.FullName.Substring($baseFull.Length).TrimStart("\").Replace("\", "/")
-            $entry = $archive.CreateEntry($rel, [IO.Compression.CompressionLevel]::Optimal)
-            $entry.LastWriteTime = $file.LastWriteTime
-            $input = [IO.File]::OpenRead($file.FullName)
-            try {
-                $output = $entry.Open()
-                try {
-                    $input.CopyTo($output)
-                } finally {
-                    $output.Dispose()
-                }
-            } finally {
-                $input.Dispose()
-            }
+        foreach ($file in Get-ChildItem -LiteralPath $sourceDir -Recurse -File -Force) {
+            $name = $file.FullName.Substring($base).Replace("\", "/")
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $archive, $file.FullName, $name, [IO.Compression.CompressionLevel]::Optimal)
         }
     } finally {
         $archive.Dispose()
     }
 }
 
-if (-not (Test-Path $sourceSitePackages)) {
-    throw "Missing $sourceSitePackages. Run install.bat on this build machine first."
+# --- consistency checks -------------------------------------------------------
+
+$version = [regex]::Match((Get-Content -Raw (Join-Path $root "src\version.py")), 'APP_VERSION\s*=\s*"([^"]+)"').Groups[1].Value
+if (-not $version) { Fail "APP_VERSION not found in src\version.py" }
+
+$fletPin = [regex]::Match((Get-Content -Raw $requirements), 'flet(\[[^\]]*\])?==([\d.]+)').Groups[2].Value
+$runtimeVersionFile = Join-Path $root "runtime\flet\.ytdl-runtime-version"
+if (-not (Test-Path (Join-Path $root "runtime\flet\flet.exe"))) { Fail "runtime\flet\flet.exe is missing" }
+$runtimeVersion = if (Test-Path $runtimeVersionFile) { (Get-Content -Raw $runtimeVersionFile).Trim() } else { "" }
+if ($runtimeVersion -ne $fletPin) { Fail "runtime\flet is '$runtimeVersion' but requirements.txt pins flet $fletPin" }
+if (-not (Test-Path (Join-Path $root "bin\deno.exe"))) { Fail "bin\deno.exe is missing (tools\install_deno.ps1)" }
+
+if (-not (Test-Path $buildPython)) { Fail "python\python.exe is missing" }
+$buildMinor = (& $buildPython -c "import sys; print('%d.%d' % sys.version_info[:2])").Trim()
+$embedMinor = ($pythonVersion -split "\.")[0..1] -join "."
+if ($buildMinor -ne $embedMinor) { Fail "python\python.exe is $buildMinor but the embed is $embedMinor" }
+
+Write-Host "Packaging YTDL $version (Python $pythonVersion, Flet $fletPin)"
+
+# --- staging ------------------------------------------------------------------
+
+if (-not (Test-Path $embedCache)) {
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $embedCache) | Out-Null
+    Write-Host "Downloading $embedName"
+    Invoke-WebRequest -Uri "https://www.python.org/ftp/python/$pythonVersion/$embedName" -OutFile $embedCache
 }
 
-Save-Download $pythonEmbedUrl $pythonEmbedCache
+if (Test-Path $staging) { Remove-Item -LiteralPath $staging -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $app | Out-Null
 
-Remove-DistChild "YTDL"
-if (Test-Path $staging) {
-    Remove-Item -LiteralPath $staging -Recurse -Force
+$python = Join-Path $app "python"
+Expand-Archive -LiteralPath $embedCache -DestinationPath $python
+$pth = Get-ChildItem -LiteralPath $python -Filter "python*._pth" | Select-Object -First 1
+$lines = @(Get-Content -LiteralPath $pth.FullName | Where-Object { $_ -notmatch "^#?import site$" -and $_ -ne "Lib\site-packages" })
+Write-Ascii $pth.FullName ($lines + "Lib\site-packages", "import site")
+
+$sitePackages = Join-Path $python "Lib\site-packages"
+Write-Host "Installing requirements..."
+& $buildPython -m pip install --disable-pip-version-check --no-compile --no-warn-script-location `
+    --only-binary=:all: --target $sitePackages -r $requirements
+if ($LASTEXITCODE -ne 0) { Fail "pip install failed" }
+Remove-Item -LiteralPath (Join-Path $sitePackages "bin") -Recurse -Force -ErrorAction SilentlyContinue
+
+Copy-Item -LiteralPath (Join-Path $root "main.py"), (Join-Path $root "install.bat"), (Join-Path $root "run.vbs") -Destination $app
+Copy-Item -LiteralPath (Join-Path $root "src") -Destination $app -Recurse
+New-Item -ItemType Directory -Force -Path (Join-Path $app "pic"), (Join-Path $app "tools"), (Join-Path $app "bin"), (Join-Path $app "runtime") | Out-Null
+foreach ($name in "BG.jpg", "Bubble-tea.png", "YTDL_LOGO.ico", "YTDL_LOGO.png") {
+    Copy-Item -LiteralPath (Join-Path $root "pic\$name") -Destination (Join-Path $app "pic")
 }
-New-Item -ItemType Directory -Force -Path $appStaging | Out-Null
+Copy-Item -LiteralPath (Join-Path $root "tools\apply_update.ps1") -Destination (Join-Path $app "tools")
+Copy-Item -LiteralPath (Join-Path $root "bin\deno.exe") -Destination (Join-Path $app "bin")
+Copy-Item -LiteralPath (Join-Path $root "runtime\flet") -Destination (Join-Path $app "runtime") -Recurse
 
-Write-TextFile (Join-Path $staging "01.Install.bat") ((
+Write-Ascii (Join-Path $staging "01.Install.bat") @(
     "@echo off",
-    "chcp 65001 >nul",
-    "set ""APP_DIR=%~dp0app\""",
-    "if not exist ""%APP_DIR%run.vbs"" (",
+    "if not exist ""%~dp0app\install.bat"" (",
     "    echo Missing app files. Please unzip the whole folder again.",
     "    pause",
     "    exit /b 1",
     ")",
-    "call ""%APP_DIR%install.bat"""
-) -join [Environment]::NewLine)
-
-Write-TextFile (Join-Path $staging "02.RUN.bat") ((
+    "call ""%~dp0app\install.bat"""
+)
+Write-Ascii (Join-Path $staging "02.RUN.bat") @(
     "@echo off",
-    "set ""APP_DIR=%~dp0app\""",
-    "if not exist ""%APP_DIR%run.vbs"" (",
+    "if not exist ""%~dp0app\run.vbs"" (",
     "    echo Missing app files. Please unzip the whole folder again.",
     "    pause",
     "    exit /b 1",
     ")",
-    "wscript.exe ""%APP_DIR%run.vbs"""
-) -join [Environment]::NewLine)
-
-$shareReadme = Join-Path $root "README-share.txt"
-if (Test-Path $shareReadme) {
-    Copy-Item -LiteralPath $shareReadme -Destination (Join-Path $staging "README.txt")
-}
-
-Copy-Item -LiteralPath (Join-Path $root "src") -Destination (Join-Path $appStaging "src") -Recurse
-Copy-Item -LiteralPath (Join-Path $root "pic") -Destination (Join-Path $appStaging "pic") -Recurse
-Copy-Item -LiteralPath (Join-Path $root "tools") -Destination (Join-Path $appStaging "tools") -Recurse
-Copy-Item -LiteralPath (Join-Path $root "bin") -Destination (Join-Path $appStaging "bin") -Recurse
-Copy-Item -LiteralPath (Join-Path $root "runtime") -Destination (Join-Path $appStaging "runtime") -Recurse
-Copy-Item -LiteralPath (Join-Path $root "requirements.txt") -Destination (Join-Path $appStaging "requirements.txt")
-Copy-Item -LiteralPath (Join-Path $root "install.bat") -Destination (Join-Path $appStaging "install.bat")
-Copy-Item -LiteralPath (Join-Path $root "run.bat") -Destination (Join-Path $appStaging "run.bat")
-Copy-Item -LiteralPath (Join-Path $root "run.vbs") -Destination (Join-Path $appStaging "run.vbs")
-
-$pythonStaging = Join-Path $appStaging "python"
-Expand-Archive -LiteralPath $pythonEmbedCache -DestinationPath $pythonStaging -Force
-Enable-EmbeddedPythonSitePackages $pythonStaging
-
-$targetSitePackages = Join-Path $pythonStaging "Lib\site-packages"
-New-Item -ItemType Directory -Force -Path $targetSitePackages | Out-Null
-Write-Host "Copying installed Python packages..."
-Get-ChildItem -LiteralPath $sourceSitePackages -Force | ForEach-Object {
-    Copy-Item -LiteralPath $_.FullName -Destination $targetSitePackages -Recurse -Force
-}
+    "wscript.exe ""%~dp0app\run.vbs"""
+)
+Copy-Item -LiteralPath (Join-Path $root "README-share.txt") -Destination (Join-Path $staging "README.txt")
 
 Get-ChildItem -LiteralPath $staging -Recurse -Directory -Filter "__pycache__" -Force | Remove-Item -Recurse -Force
-Get-ChildItem -LiteralPath $staging -Recurse -File -Filter "*.pyc" -Force | Remove-Item -Force
+
+# --- smoke test with the staged interpreter -----------------------------------
+
+$check = "import sys; sys.path.insert(0, sys.argv[1]); import flet, flet_desktop, yt_dlp, yt_dlp_ejs, imageio_ffmpeg, src.app; " +
+         "assert flet.version.flet_version == sys.argv[2], flet.version.flet_version"
+& (Join-Path $python "python.exe") -c $check $app $fletPin
+if ($LASTEXITCODE -ne 0) { Fail "the staged app does not import" }
+Get-ChildItem -LiteralPath $staging -Recurse -Directory -Filter "__pycache__" -Force | Remove-Item -Recurse -Force
 
 New-Zip $staging $zip
 Remove-Item -LiteralPath $staging -Recurse -Force
-Write-Host "Created $zip"
+Write-Host ("Created {0} ({1:N1} MB)" -f $zip, ((Get-Item $zip).Length / 1MB))

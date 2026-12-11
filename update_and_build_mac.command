@@ -56,7 +56,6 @@ else
     install.command \
     main.py \
     pic \
-    pyproject.toml \
     requirements.txt \
     run.command \
     src \

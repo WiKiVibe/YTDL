@@ -5,11 +5,11 @@ APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_BUNDLE="$APP_DIR/dist/macos/YTDL.app"
 EXECUTABLE="$APP_BUNDLE/Contents/MacOS/YTDL"
 LOG_DIR="$HOME/Library/Application Support/YTDL"
-STARTUP_LOG="$LOG_DIR/startup.log"
+APP_LOG="$LOG_DIR/ytdl.log"
 CONSOLE_LOG="$LOG_DIR/bundle-console.log"
 
 mkdir -p "$LOG_DIR"
-rm -f "$STARTUP_LOG" "$CONSOLE_LOG"
+rm -f "$CONSOLE_LOG"
 
 echo
 echo "YTDL macOS diagnostic launch"
@@ -46,11 +46,11 @@ set -e
 echo
 echo "YTDL exit code: $APP_EXIT_CODE"
 echo
-echo "Python startup log:"
-if [ -f "$STARTUP_LOG" ]; then
-    cat "$STARTUP_LOG"
+echo "YTDL log (last 60 lines):"
+if [ -f "$APP_LOG" ]; then
+    tail -n 60 "$APP_LOG"
 else
-    echo "(startup.log was not created; Python entrypoint did not run)"
+    echo "(ytdl.log was not created; Python entrypoint did not run)"
 fi
 echo
 echo "Recent Flet console logs:"

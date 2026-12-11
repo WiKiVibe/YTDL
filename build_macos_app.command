@@ -33,10 +33,10 @@ if [ ! -x "$FLET_CMD" ]; then
     exit 1
 fi
 
-APP_VERSION="$(awk -F'"' '$0 == "[project]" { section=1; next } /^\[/ { section=0 } section && /^version = / { print $2; exit }' "$APP_DIR/pyproject.toml")"
-BUILD_NUMBER="$(awk '$0 == "[tool.flet]" { section=1; next } /^\[/ { section=0 } section && /^build_number = / { print $3; exit }' "$APP_DIR/pyproject.toml")"
+APP_VERSION="$(sed -n 's/^APP_VERSION = "\(.*\)"$/\1/p' "$APP_DIR/src/version.py")"
+BUILD_NUMBER="$(sed -n 's/^BUILD_NUMBER = \([0-9]*\).*/\1/p' "$APP_DIR/src/version.py")"
 if [[ ! "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || [[ ! "$BUILD_NUMBER" =~ ^[0-9]+$ ]]; then
-    echo "Invalid app version or build number in pyproject.toml."
+    echo "Invalid APP_VERSION or BUILD_NUMBER in src/version.py."
     exit 1
 fi
 
@@ -72,7 +72,7 @@ PACK_ARGS=(
     --distpath "$APP_DIR/dist/macos"
     --add-data "$APP_DIR/pic:pic"
     --add-data "$APP_DIR/assets:assets"
-    --hidden-import "yt_dlp" "yt_dlp.extractor" "yt_dlp.postprocessor" "imageio_ffmpeg"
+    --hidden-import "yt_dlp" "yt_dlp.extractor" "yt_dlp.postprocessor" "yt_dlp_ejs" "imageio_ffmpeg"
     --product-name "YTDL"
     --product-version "$APP_VERSION"
     --bundle-id "app.local.ytdl"

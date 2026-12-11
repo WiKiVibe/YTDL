@@ -1,98 +1,66 @@
 # How to publish a GitHub Release
 
-This project ships **source on git** and **portable ZIP on Releases**.
-
-## One-time GitHub setup
-
-1. Create a new public repository (empty, no README if you already have local files).
-2. From this folder:
-
-   ```bat
-   git init
-   git add .
-   git status
-   git commit -m "Initial open-source release"
-   git branch -M main
-   git remote add origin https://github.com/<you>/<repo>.git
-   git push -u origin main
-   ```
-
-3. Confirm large/local folders are **not** staged: `python/`, `runtime/`, `bin/`, `dist/`, `.venv/`, `cache/`.
+This project ships **source on git** and **portable ZIP on Releases**. The app's in-app updater reads the latest GitHub Release, so the release layout below matters.
 
 ## Every release
 
-### 1. Bump app version (source)
+### 1. Bump the version
 
-Edit `src/ytdl_gui.py`:
+Edit `src/version.py` (the only place the version lives):
 
 ```python
-APP_VERSION = "1.0.2"          # must match the Release tag (v1.0.2 or 1.0.2)
-GITHUB_REPO = "WiKiVibe/YTDL"  # required for in-app update toast
+APP_VERSION = "1.0.5"  # must match the Release tag (v1.0.5)
+BUILD_NUMBER = 5       # macOS CFBundleVersion; bump only when shipping a new Mac build
 ```
 
-Older installs compare their local `APP_VERSION` against the latest GitHub Release tag. If remote is newer, the app shows a toast on startup (no auto-download).
+Commit and push.
 
-```bat
-git add -A
-git commit -m "Prepare v1.0.2"
-git push
-```
+### 2. Build the Windows ZIP
 
-### 2. Build the portable ZIP (Windows build machine)
+Prerequisites on the build PC (all git-ignored):
 
-Prerequisites on the build PC:
-
-- `.venv` with `pip install -r requirements.txt`
-- `bin\deno.exe` (or run `tools\install_deno.ps1`)
-- `runtime\flet\` present (Flet desktop runtime used by packaging)
+- `python\python.exe`: Python 3.14 with pip (same minor version as the embedded Python in `package.ps1`)
+- `bin\deno.exe`: run `tools\install_deno.ps1`
+- `runtime\flet\`: the Flet desktop client, with `.ytdl-runtime-version` equal to the Flet version pinned in `requirements.txt`
 
 ```powershell
 .\package.ps1
 ```
 
-Artifact:
+`package.ps1` checks those versions, installs `requirements.txt` cleanly into the embedded Python, checks that the staged app imports, and writes `dist\YTDL-WIN.zip`.
 
-```text
-dist\YTDL-WIN.zip
-```
-
-### 3. Build the macOS ZIP (Apple Silicon Mac)
+### 3. Build the macOS ZIP (only for a Mac release)
 
 ```sh
 ./build_macos_app.command
 ```
 
-Artifact:
-
-```text
-dist/YTDL-MAC.zip
-```
+Artifact: `dist/YTDL-MAC.zip`.
 
 ### 4. Create the GitHub Release
 
 1. GitHub → **Releases** → **Draft a new release**
-2. **Choose a tag**: `v1.0.2` (create new tag on publish)
-3. **Title**: `YTDL v1.0.2`
-4. **Describe** user-facing changes (Chinese or English is fine)
-5. **Attach** `dist\YTDL-WIN.zip` and `dist/YTDL-MAC.zip` (the Mac asset can be added later)
-6. Publish
+2. Tag `v1.0.5`, title `YTDL v1.0.5`
+3. Write the user-facing changes. **They are shown in the in-app update dialog** (Markdown).
+4. Attach `dist\YTDL-WIN.zip` (and `dist/YTDL-MAC.zip` when there is a Mac build)
+5. Publish
 
-### 5. README link
+How the in-app updater uses it:
 
-The main README points users to Releases for the ZIP. After the first release exists, the download link works for visitors.
+- Windows users are asked to update only when the release has an asset named exactly `YTDL-WIN.zip`. The download is checked against the SHA-256 digest GitHub shows for the asset, then `tools\apply_update.ps1` swaps the `app` folder after YTDL closes and starts the new version. Settings live in `%LOCALAPPDATA%\YTDL` and are kept.
+- macOS users are notified only when the release has `YTDL-MAC.zip`; they get the release page to download it.
+- v1.0.3 and older have no in-app updater: those users download the ZIP manually once.
 
 ## Checklist before upload
 
-- [ ] Unzip `YTDL-WIN.zip` on a clean folder and run `01.Install.bat`
+- [ ] Unzip `YTDL-WIN.zip` into a clean folder and run `01.Install.bat`
 - [ ] Launch via shortcut / `02.RUN.bat`
-- [ ] Download one short public video
-- [ ] Optional: test “下載頻道主 CC 字幕”
-- [ ] Confirm ZIP size is reasonable (typically hundreds of MB because of embedded Python)
-- [ ] Open `YTDL.app` from `YTDL-MAC.zip` on an Apple Silicon Mac
+- [ ] Download one short public video, and one audio-only file
+- [ ] Optional: test "下載頻道主 CC 字幕"
+- [ ] From the previous version, accept the update dialog and confirm the new version starts with settings intact
+- [ ] Open `YTDL.app` from `YTDL-MAC.zip` on an Apple Silicon Mac (Mac releases only)
 
 ## What not to do
 
-- Do not commit `dist\YTDL-WIN.zip` into the repo
-- Do not commit `dist/YTDL-MAC.zip` into the repo
-- Do not commit `python\` or `runtime\`
-- Do not upload only `src\` without the packaging layout if you intend “double-click for non-devs”
+- Do not rename the assets: the updater looks for `YTDL-WIN.zip` / `YTDL-MAC.zip`
+- Do not commit `dist\`, `python\`, `runtime\` or `bin\`
