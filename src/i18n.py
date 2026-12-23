@@ -70,6 +70,8 @@ EN = {
     "請至少選一個項目": "Select at least one item.",
     "選擇要下載的項目": "Select items to download",
     "偵測到播放清單或多個項目，先勾選你要的影片。": "Multiple videos detected. Select what you want to download.",
+    "全部選取": "Select all",
+    "全部取消": "Deselect all",
     "下一步": "Next",
     "影像 + 聲音": "Video + audio",
     "下載影片，保留最佳可用音訊。": "Download video with best available audio.",
