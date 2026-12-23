@@ -515,16 +515,39 @@ class YtdlApp:
         ui = self.ui
         width = min(ui.sc(520), self._page_size()[0] - ui.sc(60))
         rows: list[ft.Control] = []
+        boxes: list[ft.Checkbox] = []
+
+        def all_checked() -> bool:
+            return all(item.checked for item in self.items)
+
+        def toggle_all_label() -> str:
+            return tr("全部取消") if all_checked() else tr("全部選取")
+
+        def sync() -> None:
+            for box, item in zip(boxes, self.items):
+                box.value = item.checked
+            toggle_all.content.value = toggle_all_label()
+
+        def on_toggle_all(_event: Any) -> None:
+            checked = not all_checked()
+            for item in self.items:
+                item.checked = checked
+            self.call_ui(sync)
+
+        toggle_all = ui.text_button(toggle_all_label(), None, on_toggle_all, color=TEXT_SOFT, size=12)
+
         for item in self.items:
             def toggle(e: Any, item: VideoItem = item) -> None:
                 item.checked = bool(e.control.value)
+                self.call_ui(sync)
 
+            boxes.append(ft.Checkbox(value=item.checked, on_change=toggle))
             meta = "  ".join(part for part in (item.duration, item.uploader) if part)
             rows.append(
                 ft.Container(
                     ft.Row(
                         [
-                            ft.Checkbox(value=item.checked, on_change=toggle),
+                            boxes[-1],
                             ft.Column(
                                 [ui.text(item.title, 14, weight=ft.FontWeight.W_600), ui.text(meta, 11, TEXT_MUTED)],
                                 spacing=2, expand=True,
@@ -544,7 +567,7 @@ class YtdlApp:
         return ft.Column(
             [
                 ui.heading("STEP 2", tr("選擇要下載的項目"), tr("偵測到播放清單或多個項目，先勾選你要的影片。")),
-                ft.ListView(rows, spacing=ui.sc(8), expand=True),
+                ft.Column([toggle_all, ft.ListView(rows, spacing=ui.sc(8), expand=True)], spacing=ui.sc(4), expand=True),
                 ui.primary_button(tr("下一步"), next_step, icon=ft.Icons.ARROW_FORWARD),
             ],
             width=width, spacing=ui.sc(14), horizontal_alignment=ft.CrossAxisAlignment.CENTER,
