@@ -62,8 +62,8 @@ Advanced source-build and troubleshooting instructions are available in [`README
 - Settings and logs live in `%LOCALAPPDATA%\YTDL` (macOS: `~/Library/Application Support/YTDL`). Use **複製記錄** after a failed download to report problems.<br>
   設定與記錄檔存放在 `%LOCALAPPDATA%\YTDL`（macOS：`~/Library/Application Support/YTDL`）。下載失敗時可按「複製記錄」回報問題。
 
-> Users of v1.0.3 or older need to download the ZIP manually once; in-app updates work from v1.0.4 on.<br>
-> v1.0.3 以前的版本需要手動下載一次新版 ZIP；v1.0.4 起即可在程式內直接更新。
+> Users of v1.0.5 or older need to download the ZIP manually once; in-app updates work from v1.0.6 on.<br>
+> v1.0.5 以前的版本需要手動下載一次新版 ZIP；v1.0.6 起即可在程式內直接更新。
 
 ---
 

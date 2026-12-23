@@ -132,9 +132,11 @@ def launch_installer() -> None:
     ]
     # CREATE_NO_WINDOW, not DETACHED_PROCESS: powershell.exe without a console never runs the script.
     flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]
+    # run.vbs starts YTDL inside app\, and Windows won't rename a folder that is a process's working directory.
+    cwd = script.parent
     try:
         # Leave the launcher's job object, which may kill every child when YTDL exits.
-        subprocess.Popen(command, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, close_fds=True)  # type: ignore[attr-defined]
+        subprocess.Popen(command, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, cwd=cwd, close_fds=True)  # type: ignore[attr-defined]
     except OSError:  # the job forbids breakaway
-        subprocess.Popen(command, creationflags=flags, close_fds=True)
+        subprocess.Popen(command, creationflags=flags, cwd=cwd, close_fds=True)
     log.info("update installer started for %s", root)

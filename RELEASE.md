@@ -49,7 +49,7 @@ How the in-app updater uses it:
 
 - Windows users are asked to update only when the release has an asset named exactly `YTDL-WIN.zip`. The download is checked against the SHA-256 digest GitHub shows for the asset, then `tools\apply_update.ps1` swaps the `app` folder after YTDL closes and starts the new version. Settings live in `%LOCALAPPDATA%\YTDL` and are kept.
 - macOS users are notified only when the release has `YTDL-MAC.zip`; they get the release page to download it.
-- v1.0.3 and older have no in-app updater: those users download the ZIP manually once.
+- v1.0.3 and older have no in-app updater, and the one in v1.0.4 and v1.0.5 always fails: those users download the ZIP manually once.
 
 ## Checklist before upload
 
@@ -57,7 +57,7 @@ How the in-app updater uses it:
 - [ ] Launch via shortcut / `02.RUN.bat`
 - [ ] Download one short public video, and one audio-only file
 - [ ] Optional: test "下載頻道主 CC 字幕"
-- [ ] From the previous version, accept the update dialog and confirm the new version starts with settings intact
+- [ ] From the previous version, started with `02.RUN.bat` or the shortcut (not from another folder), accept the update dialog and confirm the new version starts with settings intact
 - [ ] Open `YTDL.app` from `YTDL-MAC.zip` on an Apple Silicon Mac (Mac releases only)
 
 ## What not to do
