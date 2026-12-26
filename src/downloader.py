@@ -92,7 +92,7 @@ def _is_bot_check(error: Exception) -> bool:
 
 def friendly_error(error: Exception) -> str:
     if _is_bot_check(error):
-        return tr("YouTube 要求登入驗證，請稍後再試或換個網路。")
+        return tr("網站要求登入驗證，請稍後再試或換個網路。")
     message = " ".join(str(error).split())
     return tr("下載失敗：{error}", error=message[:180])
 
@@ -140,18 +140,22 @@ def base_options() -> dict[str, Any]:
 
 
 def extract_info(yt_dlp: Any, options: dict[str, Any], url: str, *, download: bool) -> dict[str, Any]:
+    from .douyin import DouyinShareIE  # needs the yt-dlp that core.load() selected
+
     error: Exception | None = None
     for client in PLAYER_CLIENTS:
         attempt = dict(options)
         if client:
             attempt["extractor_args"] = {"youtube": {"player_client": [client]}}
         try:
-            with yt_dlp.YoutubeDL(attempt) as ydl:
+            with yt_dlp.YoutubeDL(attempt, auto_init=False) as ydl:
+                ydl.add_info_extractor(DouyinShareIE())  # first match wins, so before the defaults
+                ydl.add_default_info_extractors()
                 return ydl.extract_info(url, download=download) or {}
         except Cancelled:
             raise
         except Exception as exc:
-            if not _is_bot_check(exc):
+            if not _is_bot_check(exc) or "[youtube" not in str(exc):
                 raise
             error = exc
             log.info("player_client=%s blocked by YouTube, trying the next one", client or "default")
@@ -164,17 +168,17 @@ def analyze(yt_dlp: Any, url: str) -> list[VideoItem]:
     return flatten_info(extract_info(yt_dlp, options, url, download=False), url)
 
 
-def _height(quality: str) -> str:
-    return {"4K": "[height<=2160]", "HD": "[height<=1080]"}.get(quality, "")
-
-
-def format_selector(quality: str, codec: str) -> str:
-    height = _height(quality)
-    fallback = f"best{height}/best" if height else "best"
-    vcodec = {"H264": "[vcodec^=avc1]", "AV1": "[vcodec^=av01]"}.get(codec)
+def format_options(quality: str, codec: str) -> dict[str, Any]:
+    vcodec = {"H264": "[vcodec~='^(avc1|h264)']", "AV1": "[vcodec^=av01]"}.get(codec)
+    selector = "bestvideo*+bestaudio/best"
     if vcodec:
-        return f"bestvideo*{height}{vcodec}+bestaudio/best{height}{vcodec}/{fallback}"
-    return f"bestvideo*{height}+bestaudio/{fallback}"
+        selector = f"bestvideo*{vcodec}+bestaudio/best{vcodec}/best"
+    options: dict[str, Any] = {"format": selector}
+    # "res" is the shorter side, so vertical videos get the same quality as landscape ones.
+    limit = {"4K": "res:2160", "HD": "res:1080"}.get(quality)
+    if limit:
+        options["format_sort"] = [limit]
+    return options
 
 
 def transcodes_to_h264(quality: str, codec: str) -> bool:
@@ -317,17 +321,18 @@ class DownloadJob:
         }
         postprocessors: list[dict[str, Any]] = []
         if opts.mode == "audio":
-            options["format"] = "bestaudio/best"
+            # TikTok's separate "audio" track is the original song, not the sound of the video.
+            options["format"] = "bestaudio[format_id!=audio]/best/bestaudio"
             extract: dict[str, Any] = {"key": "FFmpegExtractAudio", "preferredcodec": opts.audio_format.lower()}
             if opts.audio_format in ("MP3", "AAC"):
                 extract["preferredquality"] = "320"
                 options["postprocessor_args"] = ["-b:a", "320k"]
             postprocessors.append(extract)
         elif source_for_transcode:
-            options["format"] = format_selector("4K", "AUTO")
+            options |= format_options("4K", "AUTO")
             options["merge_output_format"] = "mkv"
         else:
-            options["format"] = format_selector(opts.quality, opts.codec)
+            options |= format_options(opts.quality, opts.codec)
             options["merge_output_format"] = "mp4" if opts.codec == "H264" else "mkv"
         if opts.subtitles:
             log.info("downloading creator captions only (no auto-generated captions)")

@@ -1,7 +1,7 @@
 # YTDL
 
-Desktop GUI for [yt-dlp](https://github.com/yt-dlp/yt-dlp). Paste a YouTube URL or playlist, choose video/audio options, and download.
-以 [yt-dlp](https://github.com/yt-dlp/yt-dlp) 為核心的桌面圖形介面。貼上 YouTube 網址或播放清單，選擇影音格式後即可下載。
+Desktop GUI for [yt-dlp](https://github.com/yt-dlp/yt-dlp). Paste a YouTube, TikTok or Douyin URL (or a YouTube playlist), choose video/audio options, and download.
+以 [yt-dlp](https://github.com/yt-dlp/yt-dlp) 為核心的桌面圖形介面。貼上 YouTube、TikTok 或抖音網址（也支援 YouTube 播放清單），選擇影音格式後即可下載。
 
 Optional channel-owner CC subtitles are supported. YouTube auto-generated captions are never downloaded by this option.
 可選擇下載頻道主提供的 CC 字幕；此選項不會下載 YouTube 自動產生的字幕。
