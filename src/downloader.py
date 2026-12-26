@@ -91,9 +91,13 @@ def _is_bot_check(error: Exception) -> bool:
 
 
 def friendly_error(error: Exception) -> str:
-    if _is_bot_check(error):
-        return tr("網站要求登入驗證，請稍後再試或換個網路。")
     message = " ".join(str(error).split())
+    if _is_bot_check(error) and "[youtube" in message:
+        return tr("YouTube 要求登入驗證，請稍後再試或換個網路。")
+    if _is_bot_check(error) or "available to everyone" in message:
+        return tr("這部影片沒有公開，可能是私人、限定觀眾或已下架。")
+    if "unable to obtain file audio codec" in message:
+        return tr("這部影片沒有聲音，無法轉成音訊檔。")
     return tr("下載失敗：{error}", error=message[:180])
 
 

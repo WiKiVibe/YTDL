@@ -10,7 +10,9 @@ from typing import Any
 
 EN = {
     # downloads
-    "網站要求登入驗證，請稍後再試或換個網路。": "The site asked for sign-in verification. Try again later or on another network.",
+    "YouTube 要求登入驗證，請稍後再試或換個網路。": "YouTube asked for sign-in verification. Try again later or on another network.",
+    "這部影片沒有公開，可能是私人、限定觀眾或已下架。": "This video is not public. It may be private, restricted or removed.",
+    "這部影片沒有聲音，無法轉成音訊檔。": "This video has no sound, so it can't be saved as audio.",
     "抖音沒有提供這部影片（{reason}）": "Douyin does not provide this video ({reason})",
     "這是抖音圖文作品，不是影片": "This Douyin post is a photo set, not a video",
     "下載失敗：{error}": "Download failed: {error}",
@@ -58,7 +60,7 @@ EN = {
     "無法開啟：{message}": "Couldn't open: {message}",
     "請稍候一下": "Just a moment",
     # step 1
-    "貼上 YouTube、TikTok 或抖音網址": "Paste a YouTube, TikTok or Douyin URL",
+    "YouTube、TikTok、抖音、IG、FB 網址": "YouTube, TikTok, Douyin, IG or FB URL",
     "請先貼上網址": "Paste a URL first.",
     "核心正在準備，請稍候": "The download engine is still preparing. Please wait.",
     "正在分析網址...": "Analyzing URL...",

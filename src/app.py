@@ -432,7 +432,7 @@ class YtdlApp:
         ui = self.ui
         field = ft.TextField(
             value=self.url_draft,
-            hint_text=tr("貼上 YouTube、TikTok 或抖音網址"),
+            hint_text=tr("YouTube、TikTok、抖音、IG、FB 網址"),
             hint_style=ft.TextStyle(color=TEXT_MUTED),
             text_size=ui.sc(13),
             color="0x80F9FAFB",
