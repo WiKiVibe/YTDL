@@ -84,7 +84,7 @@ EN = {
     "輸出 WAV、MP3 或 AAC。": "Export as WAV, MP3, or AAC.",
     # step 3
     "下載頻道主 CC 字幕（不含 YouTube 自動字幕）": "Creator-provided captions only (no auto-generated captions)",
-    "懶人首選：4K 最佳畫質轉 H.264、音訊 320k AAC，輸出 MP4。": "Recommended: best available 4K quality, converted to H.264 with 320 kbps AAC in MP4.",
+    "懶人首選：直接下載來源最佳畫質，不轉檔，速度最快。": "Recommended: the best source quality, downloaded as is. Fastest, no conversion.",
     "【AV1】畫質、壓縮效率高，舊設備可能無法播放。": "AV1 offers excellent quality at smaller file sizes, but may not play on older devices.",
     "【H.264】1080P，速度與大小較平衡。": "H.264 at 1080p balances speed and file size.",
     "相容性最好。": "Best compatibility.",

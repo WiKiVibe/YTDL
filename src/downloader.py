@@ -186,8 +186,8 @@ def format_options(quality: str, codec: str) -> dict[str, Any]:
 
 
 def transcodes_to_h264(quality: str, codec: str) -> bool:
-    """AUTO/AUTO and 4K/H.264 download the best 4K source and transcode it."""
-    return (quality, codec) in (("AUTO", "AUTO"), ("4K", "H264"))
+    """4K/H.264 is the only choice that downloads the best 4K source and transcodes it."""
+    return (quality, codec) == ("4K", "H264")
 
 
 def _output_path(info: dict[str, Any]) -> Path | None:
@@ -337,7 +337,10 @@ class DownloadJob:
             options["merge_output_format"] = "mkv"
         else:
             options |= format_options(opts.quality, opts.codec)
-            options["merge_output_format"] = "mp4" if opts.codec == "H264" else "mkv"
+            if opts.codec == "H264":
+                options["merge_output_format"] = "mp4"
+            else:  # AUTO keeps the source codecs: MP4 when they fit in it, otherwise MKV
+                options["merge_output_format"] = "mp4/mkv" if opts.quality == "AUTO" else "mkv"
         if opts.subtitles:
             log.info("downloading creator captions only (no auto-generated captions)")
             options |= {"writesubtitles": True, "writeautomaticsub": False, "subtitleslangs": SUBTITLE_LANGS}

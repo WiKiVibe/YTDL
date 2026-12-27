@@ -54,6 +54,8 @@ Advanced source-build and troubleshooting instructions are available in [`README
 
 - Video downloads: AUTO / 4K / HD, with optional H.264 or AV1.<br>
   影片下載：AUTO／4K／HD，可選擇 H.264 或 AV1。
+- AUTO saves the best source quality as is, without conversion (MP4 or MKV, depending on the source). Choose 4K + H.264 to convert.<br>
+  AUTO 直接儲存來源最佳畫質，不轉檔（依來源為 MP4 或 MKV）；需要轉檔時請選 4K＋H.264。
 - Audio downloads: WAV / MP3 / AAC.<br>
   音訊下載：WAV／MP3／AAC。
 - Optional uploader/official CC subtitles in SRT format, without YouTube auto-captions.<br>

@@ -615,7 +615,7 @@ class YtdlApp:
         ui = self.ui
         width = ui.sc(420)
         qualities = {
-            "AUTO": (tr("懶人首選：4K 最佳畫質轉 H.264、音訊 320k AAC，輸出 MP4。"), ft.Icons.PLAY_ARROW, ""),
+            "AUTO": (tr("懶人首選：直接下載來源最佳畫質，不轉檔，速度最快。"), ft.Icons.PLAY_ARROW, ""),
             "4K": (tr("【AV1】畫質、壓縮效率高，舊設備可能無法播放。"), ft.Icons.HIGH_QUALITY, "4K"),
             "HD": (tr("【H.264】1080P，速度與大小較平衡。"), ft.Icons.HIGH_QUALITY, ""),
         }
