@@ -11,6 +11,10 @@ from typing import Any
 EN = {
     # downloads
     "YouTube 要求登入驗證，請稍後再試或換個網路。": "YouTube asked for sign-in verification. Try again later or on another network.",
+    "這部影片沒有公開，可能是私人、限定觀眾或已下架。": "This video is not public. It may be private, restricted or removed.",
+    "這部影片沒有聲音，無法轉成音訊檔。": "This video has no sound, so it can't be saved as audio.",
+    "抖音沒有提供這部影片（{reason}）": "Douyin does not provide this video ({reason})",
+    "這是抖音圖文作品，不是影片": "This Douyin post is a photo set, not a video",
     "下載失敗：{error}": "Download failed: {error}",
     "下載中 {index}/{total}：{title}": "Downloading {index}/{total}: {title}",
     "完成：{total} 個項目": "Items completed: {total}",
@@ -56,6 +60,7 @@ EN = {
     "無法開啟：{message}": "Couldn't open: {message}",
     "請稍候一下": "Just a moment",
     # step 1
+    "YouTube、TikTok、抖音、IG、FB 網址": "YouTube, TikTok, Douyin, IG or FB URL",
     "請先貼上網址": "Paste a URL first.",
     "核心正在準備，請稍候": "The download engine is still preparing. Please wait.",
     "正在分析網址...": "Analyzing URL...",
@@ -79,7 +84,7 @@ EN = {
     "輸出 WAV、MP3 或 AAC。": "Export as WAV, MP3, or AAC.",
     # step 3
     "下載頻道主 CC 字幕（不含 YouTube 自動字幕）": "Creator-provided captions only (no auto-generated captions)",
-    "懶人首選：4K 最佳畫質轉 H.264、音訊 320k AAC，輸出 MP4。": "Recommended: best available 4K quality, converted to H.264 with 320 kbps AAC in MP4.",
+    "懶人首選：直接下載來源最佳畫質，不轉檔，速度最快。": "Recommended: the best source quality, downloaded as is. Fastest, no conversion.",
     "【AV1】畫質、壓縮效率高，舊設備可能無法播放。": "AV1 offers excellent quality at smaller file sizes, but may not play on older devices.",
     "【H.264】1080P，速度與大小較平衡。": "H.264 at 1080p balances speed and file size.",
     "相容性最好。": "Best compatibility.",

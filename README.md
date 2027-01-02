@@ -1,7 +1,10 @@
 # YTDL
 
-Desktop GUI for [yt-dlp](https://github.com/yt-dlp/yt-dlp). Paste a YouTube URL or playlist, choose video/audio options, and download.
-以 [yt-dlp](https://github.com/yt-dlp/yt-dlp) 為核心的桌面圖形介面。貼上 YouTube 網址或播放清單，選擇影音格式後即可下載。
+Desktop GUI for [yt-dlp](https://github.com/yt-dlp/yt-dlp). Paste a YouTube, TikTok, Douyin, Instagram or Facebook URL (or a YouTube playlist), choose video/audio options, and download.
+以 [yt-dlp](https://github.com/yt-dlp/yt-dlp) 為核心的桌面圖形介面。貼上 YouTube、TikTok、抖音、Instagram 或 Facebook 網址（也支援 YouTube 播放清單），選擇影音格式後即可下載。
+
+No sign-in is needed, so only public videos can be downloaded. Private, restricted or age-limited posts are not supported.
+不需要登入，因此只能下載公開影片；私人、限定觀眾或有年齡限制的貼文無法下載。
 
 Optional channel-owner CC subtitles are supported. YouTube auto-generated captions are never downloaded by this option.
 可選擇下載頻道主提供的 CC 字幕；此選項不會下載 YouTube 自動產生的字幕。
@@ -51,6 +54,8 @@ Advanced source-build and troubleshooting instructions are available in [`README
 
 - Video downloads: AUTO / 4K / HD, with optional H.264 or AV1.<br>
   影片下載：AUTO／4K／HD，可選擇 H.264 或 AV1。
+- AUTO saves the best source quality as is, without conversion (MP4 or MKV, depending on the source). Choose 4K + H.264 to convert.<br>
+  AUTO 直接儲存來源最佳畫質，不轉檔（依來源為 MP4 或 MKV）；需要轉檔時請選 4K＋H.264。
 - Audio downloads: WAV / MP3 / AAC.<br>
   音訊下載：WAV／MP3／AAC。
 - Optional uploader/official CC subtitles in SRT format, without YouTube auto-captions.<br>
